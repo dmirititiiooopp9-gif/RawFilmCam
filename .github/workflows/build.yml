@@ -1,0 +1,45 @@
+name: RawFilmCam unsigned IPA
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version | grep '^27\.'
+          plutil -lint Info.plist
+          brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Test timing and ordering
+        run: swiftc Sources/FramePipeline.swift Tests/main.swift -o "$RUNNER_TEMP/check" && "$RUNNER_TEMP/check"
+      - name: Archive unsigned app
+        run: |
+          xcodebuild archive -scheme RawFilmCam -destination "generic/platform=iOS" \
+            -configuration Release -archivePath build/app.xcarchive \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+      - name: Package and verify
+        run: |
+          mkdir Payload
+          cp -R build/app.xcarchive/Products/Applications/*.app Payload/
+          app=Payload/RawFilmCam.app
+          test -x "$app/RawFilmCam"
+          plutil -lint "$app/Info.plist"
+          plutil -extract UIApplicationSceneManifest xml1 -o - "$app/Info.plist"
+          zip -qr RawFilmCam.ipa Payload
+          unzip -tq RawFilmCam.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RawFilmCam-unsigned
+          path: RawFilmCam.ipa
+          compression-level: 0
+          if-no-files-found: error
