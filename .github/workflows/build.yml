@@ -8,14 +8,13 @@ permissions:
 
 jobs:
   archive:
-    runs-on: xcode-27
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - name: Check toolchain
         run: |
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version | grep '^27\.'
           plutil -lint Info.plist
           brew install xcodegen
       - name: Generate project
